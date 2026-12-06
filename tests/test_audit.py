@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import asyncio
+import multiprocessing
+from typing import Any
+
 import pytest
 from sqlalchemy import delete, select, update
 
 from tests.conftest import IS_POSTGRES, make_settings
 from tests.helpers import audit_events, make_ticket
 from zentral.audit.trail import AuditTrail
-from zentral.db.models import AuditEvent
+from zentral.db.models import AuditEvent, Base
+from zentral.runtime import build_runtime
 
 
 async def verify(client, auth) -> dict:
@@ -150,3 +155,61 @@ async def test_audit_key_rotation_keeps_old_events_verifiable(client, auth, db, 
     assert not (await AuditTrail(old_key).verify(db)).ok
     # …and an unrelated key verifies nothing.
     assert (await AuditTrail("x" * 40, ("y" * 40,)).verify(db)).first_bad_seq == 1
+
+
+_RACE_COMMITS = 150
+
+
+def _append_audit_events(database_url: str, start: Any, commits: int) -> None:
+    """One writer process: commits audit events as fast as it can."""
+
+    async def run() -> None:
+        runtime = build_runtime(make_settings(database_url=database_url))
+        try:
+            start.wait()
+            for i in range(commits):
+                async with runtime.sessions() as session:
+                    ctx = runtime.system_ctx(session, "race")
+                    ctx.audit("test.race", "test", i)
+                    await ctx.commit()
+        finally:
+            await runtime.aclose()
+
+    asyncio.run(run())
+
+
+@pytest.mark.skipif(IS_POSTGRES, reason="the SQLite file lock; PostgreSQL uses an advisory lock")
+async def test_writers_in_separate_processes_keep_one_gap_free_chain(tmp_path):
+    """The server and the worker are two processes on one SQLite database (scripts/e2e.sh).
+
+    Both append to the chain at once; every event must still get its own sequence
+    number, with no gaps, and the chain must verify.
+    """
+    database_url = f"sqlite+aiosqlite:///{tmp_path / 'race.db'}"
+    runtime = build_runtime(make_settings(database_url=database_url))
+    try:
+        async with runtime.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+        spawn = multiprocessing.get_context("spawn")
+        start = spawn.Event()
+        writers = [
+            spawn.Process(target=_append_audit_events, args=(database_url, start, _RACE_COMMITS))
+            for _ in range(2)
+        ]
+        for writer in writers:
+            writer.start()
+        start.set()
+        for writer in writers:
+            await asyncio.to_thread(writer.join, 120)
+        assert [writer.exitcode for writer in writers] == [0, 0]
+
+        async with runtime.sessions() as session:
+            seqs = list(
+                (await session.scalars(select(AuditEvent.seq).order_by(AuditEvent.seq))).all()
+            )
+            assert seqs == list(range(1, 2 * _RACE_COMMITS + 1))
+            result = await runtime.trail.verify(session)
+            assert result.ok and result.checked == 2 * _RACE_COMMITS
+    finally:
+        await runtime.aclose()

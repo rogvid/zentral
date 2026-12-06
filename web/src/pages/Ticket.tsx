@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FileList } from "../components/Files";
 import { refreshNotifications } from "../components/Notifications";
 import { useApp, useLoad } from "../context";
@@ -213,11 +213,12 @@ function MergePanel({ ticket }: { ticket: Ticket }) {
 /**
  * Folded, the first two tags share one row (each cut with an ellipsis if need
  * be) and "+N more" and "+ Add tag" fit on the next, so tags take at most two
- * rows whatever their names.
+ * rows whatever their names. When a tag is folded away or cut, a toggle shows
+ * every tag in full.
  */
 const TAGS_SHOWN = 2;
 
-function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolean; onChange: (tags: string[]) => void }) {
+export function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolean; onChange: (tags: string[]) => void }) {
   const [draft, setDraft] = useState("");
   const [all, setAll] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -229,6 +230,25 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
   const hidden = all ? 0 : Math.max(0, ticket.tags.length - TAGS_SHOWN);
   const ordered = added && ticket.tags.includes(added) ? [added, ...ticket.tags.filter((t) => t !== added)] : ticket.tags;
   const shown = ordered.slice(0, ordered.length - hidden);
+  const firstRow = useRef<HTMLSpanElement>(null);
+  // Whether a folded chip shows only part of its name; then the toggle shows them whole.
+  const [cut, setCut] = useState(false);
+  const shownKey = shown.join("\n");
+
+  useLayoutEffect(() => {
+    const row = firstRow.current;
+    if (all || !row) {
+      if (!all) setCut(false);
+      return;
+    }
+    const texts = [...row.querySelectorAll<HTMLElement>(".chip-text")];
+    const measure = () => setCut(texts.some((text) => text.scrollWidth > text.clientWidth));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    for (const element of [row, ...texts]) observer.observe(element);
+    return () => observer.disconnect();
+  }, [all, shownKey]);
 
   const chips = shown.map((tag) => (
     <span key={tag} className="chip">
@@ -253,11 +273,17 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
     <div className="field">
       <span className="field-label">Tags</span>
       <div className="field-value">
-        <div className="tags">
-          {all ? chips : shown.length > 0 && <span className="tags-first">{chips}</span>}
-          {ticket.tags.length > TAGS_SHOWN && (
+        <div className={all ? "tags tags-open" : "tags"}>
+          {all
+            ? chips
+            : shown.length > 0 && (
+                <span ref={firstRow} className="tags-first">
+                  {chips}
+                </span>
+              )}
+          {(ticket.tags.length > TAGS_SHOWN || cut || all) && (
             <button className="chip chip-more" aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? "Fewer" : `+${hidden} more`}
+              {all ? (ticket.tags.length > TAGS_SHOWN ? "Fewer" : "Show less") : hidden > 0 ? `+${hidden} more` : "Show tags"}
             </button>
           )}
           {ticket.tags.length === 0 && !editable && <span className="muted">None</span>}

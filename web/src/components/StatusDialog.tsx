@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { titleCase } from "../lib";
-import type { Status } from "../types";
+import type { Status, Ticket } from "../types";
 import { Dialog, Field, StatusBadge } from "../ui";
 
 export const STATUSES: Status[] = ["new", "open", "pending", "resolved", "closed"];
@@ -12,6 +12,14 @@ const MEANING: Record<Status, string> = {
   resolved: "Done; a reply from the requester reopens it",
   closed: "Finished; a reply starts a new ticket",
 };
+
+/**
+ * Whether the page offers a status change. It mirrors the server: the comment
+ * is a note, so it needs ticket:note, and a merged or scrubbed ticket takes none.
+ */
+export function canChangeStatus(ticket: Pick<Ticket, "merged_into_id" | "scrubbed">, can: (permission: string) => boolean): boolean {
+  return can("ticket:update") && can("ticket:note") && !ticket.merged_into_id && !ticket.scrubbed;
+}
 
 /** What the main button says for each new status. */
 export function statusAction(status: Status | null): string {

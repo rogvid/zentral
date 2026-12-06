@@ -41,8 +41,12 @@ section for a version as its release notes.
   refuse a change of status without a `comment` (422), and a comment for a
   status the ticket already has (409).
 - The ticket page's right column is compact: details in a label and value
-  grid, short activity with earlier entries folded, AI triage folded. All of it
-  fits on a 1280 × 800 screen.
+  grid, the latest four activity entries with earlier ones one click away, and
+  AI triage, extra tags, the rating comment and how targets are counted each
+  folded behind one click. On a 1280 × 800 screen it fits for a ticket with up
+  to eight tags, a rating comment and a status comment, measured as it opens.
+- `scrubbed` on tickets: true once the retention policy removed its free text.
+  Such a ticket takes no status change, and the page no longer offers one.
 - The release workflow tags images `release-sha-<commit>` instead of
   `sha-<commit>`, which now belongs to the deploy workflow.
 

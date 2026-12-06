@@ -7,7 +7,7 @@ import type { Activity, AttachmentInfo, Message, Priority, Status, SystemInfo, T
 import { firstName } from "../brand";
 import { ChannelIcon, CheckIcon, SparkIcon } from "../icons";
 import { useConfirm } from "../components/Confirm";
-import { StatusDialog } from "../components/StatusDialog";
+import { canChangeStatus, StatusDialog } from "../components/StatusDialog";
 import { Avatar, Chip, ErrorState, Field, PriorityMark, Spinner, StatusBadge } from "../ui";
 
 const PRIORITIES: Priority[] = ["low", "normal", "high", "urgent"];
@@ -115,6 +115,8 @@ const TARGET_TEXT: Record<TargetState, string> = {
 /** The two promises on every ticket, and where they stand. */
 function Targets({ ticket: t }: { ticket: Ticket }) {
   const { config } = useApp();
+  const [explain, setExplain] = useState(false);
+  const explanationId = useId();
   const rows = [
     { label: "First reply", state: t.response_state, due: t.response_due_at, done: t.first_response_at },
     { label: "Resolution", state: t.resolve_state, due: t.resolve_due_at, done: t.resolved_at },
@@ -122,7 +124,12 @@ function Targets({ ticket: t }: { ticket: Ticket }) {
   if (rows.length === 0) return null;
   return (
     <div className="card panel panel-side">
-      <h2>Targets</h2>
+      <div className="panel-head">
+        <h2>Targets</h2>
+        <button className="btn btn-quiet btn-small" aria-expanded={explain} aria-controls={explanationId} onClick={() => setExplain(!explain)}>
+          How counted
+        </button>
+      </div>
       <dl className="targets">
         {rows.map((row) => (
           <div key={row.label} className={`target target-${row.state}`}>
@@ -140,16 +147,13 @@ function Targets({ ticket: t }: { ticket: Ticket }) {
           </div>
         ))}
       </dl>
-      <details className="fold">
-        <summary>How targets are counted</summary>
-        <p className="muted small">
-          Set by priority{t.system_name ? " and system" : ""}.{" "}
-          {t.target_clock === "business"
-            ? `Counted in working hours (${config.business_hours}, ${config.timezone}).`
-            : "Counted around the clock."}{" "}
-          The resolution clock pauses while waiting on the requester.
-        </p>
-      </details>
+      <p className="muted small" id={explanationId} hidden={!explain}>
+        Set by priority{t.system_name ? " and system" : ""}.{" "}
+        {t.target_clock === "business"
+          ? `Counted in working hours (${config.business_hours}, ${config.timezone}).`
+          : "Counted around the clock."}{" "}
+        The resolution clock pauses while waiting on the requester.
+      </p>
     </div>
   );
 }
@@ -203,18 +207,32 @@ function MergePanel({ ticket }: { ticket: Ticket }) {
   );
 }
 
+const TAGS_SHOWN = 2;
+
 function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolean; onChange: (tags: string[]) => void }) {
   const [draft, setDraft] = useState("");
+  const [all, setAll] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const hintId = useId();
   const valid = /^[\w.-]{1,40}$/.test(draft);
+  const hidden = all ? 0 : Math.max(0, ticket.tags.length - TAGS_SHOWN);
+  const shown = ticket.tags.slice(0, ticket.tags.length - hidden);
+
+  function close() {
+    setAdding(false);
+    setDraft("");
+    window.setTimeout(() => opener.current?.focus());
+  }
+
   return (
     <div className="field">
       <span className="field-label">Tags</span>
       <div className="field-value">
         <div className="tags">
-          {ticket.tags.map((tag) => (
+          {shown.map((tag) => (
             <span key={tag} className="chip">
-              {tag}
+              <span className="chip-text">{tag}</span>
               {editable && (
                 <button className="chip-x" aria-label={`Remove tag ${tag}`} onClick={() => onChange(ticket.tags.filter((t) => t !== tag))}>
                   ×
@@ -222,9 +240,19 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
               )}
             </span>
           ))}
+          {ticket.tags.length > TAGS_SHOWN && (
+            <button className="chip chip-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? "Fewer" : `+${hidden} more`}
+            </button>
+          )}
           {ticket.tags.length === 0 && !editable && <span className="muted">None</span>}
+          {editable && !adding && (
+            <button ref={opener} className="chip chip-add" onClick={() => setAdding(true)}>
+              + Add tag
+            </button>
+          )}
         </div>
-        {editable && (
+        {editable && adding && (
           <form
             className="tag-add"
             onSubmit={(e) => {
@@ -232,12 +260,22 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
               if (valid && !ticket.tags.includes(draft)) onChange([...ticket.tags, draft]);
               setDraft("");
             }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                close();
+              }
+            }}
+            onBlur={(e) => {
+              if (!draft && !e.currentTarget.contains(e.relatedTarget as Node | null)) setAdding(false);
+            }}
           >
             <input
+              autoFocus
               value={draft}
               maxLength={40}
-              placeholder="Add a tag"
-              aria-label="Add a tag"
+              placeholder="New tag"
+              aria-label="New tag"
               aria-describedby={hintId}
               onChange={(e) => setDraft(e.target.value.trim())}
             />
@@ -246,9 +284,8 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
             </button>
           </form>
         )}
-        {/* Shown while a tag is being written; always read out with the box. */}
-        {editable && (
-          <span id={hintId} className={`field-hint tag-hint${draft ? " tag-hint-shown" : ""}`}>
+        {editable && adding && (
+          <span id={hintId} className="field-hint">
             Letters, digits, dot, dash. Tags are not encrypted — no names.
           </span>
         )}
@@ -520,7 +557,7 @@ export function TicketPage({ id }: { id: number }) {
   if (!ticket.data) return <Spinner />;
   const t = ticket.data;
   const editable = can("ticket:update");
-  const canChangeStatus = editable && can("ticket:note") && !t.merged_into_id;
+  const statusChangeable = canChangeStatus(t, can);
 
   async function update(patch: Record<string, unknown>) {
     try {
@@ -559,7 +596,7 @@ export function TicketPage({ id }: { id: number }) {
           <a className="back" href="#/">
             ← Inbox
           </a>
-          {canChangeStatus && <StatusActions ticket={t} onOpen={(initial) => setChanging({ initial })} />}
+          {statusChangeable && <StatusActions ticket={t} onOpen={(initial) => setChanging({ initial })} />}
         </div>
         <header className="ticket-head">
           <span className="ticket-key">{t.key}</span>
@@ -690,8 +727,16 @@ export function TicketPage({ id }: { id: number }) {
               <div className="field">
                 <span className="field-label">Their rating</span>
                 <div className="field-value">
-                  <strong>{t.rating_score} / 5</strong>
-                  {t.rating_comment && <p className="msg-body">“{t.rating_comment}”</p>}
+                  {t.rating_comment ? (
+                    // One line until opened; the whole comment is in the summary for screen readers.
+                    <details className="rating">
+                      <summary>
+                        <strong>{t.rating_score} / 5</strong> <span className="rating-comment">“{t.rating_comment}”</span>
+                      </summary>
+                    </details>
+                  ) : (
+                    <strong>{t.rating_score} / 5</strong>
+                  )}
                 </div>
               </div>
             )}

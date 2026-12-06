@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { StatusDialog } from "./StatusDialog";
+import { canChangeStatus, StatusDialog } from "./StatusDialog";
 
 beforeAll(() => {
   // jsdom has <dialog> but not its modal methods.
@@ -69,5 +69,21 @@ describe("StatusDialog", () => {
     expect(await screen.findByText("select the system first")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
     expect((screen.getByLabelText("Comment") as HTMLTextAreaElement).value).toBe("Done.");
+  });
+});
+
+describe("canChangeStatus", () => {
+  const agent = (permission: string) => ["ticket:update", "ticket:note"].includes(permission);
+  const live = { merged_into_id: null, scrubbed: false };
+
+  it("offers a change to someone who may update and note", () => {
+    expect(canChangeStatus(live, agent)).toBe(true);
+  });
+
+  it("offers none where the server would refuse the comment", () => {
+    expect(canChangeStatus({ ...live, scrubbed: true }, agent)).toBe(false);
+    expect(canChangeStatus({ ...live, merged_into_id: 4 }, agent)).toBe(false);
+    expect(canChangeStatus(live, (p) => p === "ticket:update")).toBe(false);
+    expect(canChangeStatus(live, () => false)).toBe(false);
   });
 });

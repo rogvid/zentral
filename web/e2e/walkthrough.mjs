@@ -142,7 +142,8 @@ await as(browser, "agent", async (page) => {
   check(filled.includes(signInKey) && filled.startsWith("Hi Jane,") && !filled.includes("{"), `saved reply placeholders filled (got ${JSON.stringify(filled.slice(0, 60))})`);
   await page.getByLabel("Reply", { exact: true }).fill("");
 
-  await page.getByLabel("Add a tag").fill("vip-customer");
+  await page.getByRole("button", { name: "+ Add tag" }).click();
+  await page.getByLabel("New tag").fill("vip-customer");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.locator(".tags .chip", { hasText: "vip-customer" }).waitFor();
   // A change of status goes through one dialog and says why.

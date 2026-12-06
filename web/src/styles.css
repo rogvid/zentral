@@ -446,7 +446,7 @@ select:disabled, input:read-only { background: var(--surface-2); }
   content: ""; position: absolute; top: -7px; left: 22px; width: 46px; height: 13px;
   background: color-mix(in srgb, var(--note-edge) 55%, transparent); transform: rotate(-3deg); border-radius: 2px;
 }
-.msg-bubble header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.msg-bubble header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-bottom: 4px; }
 .msg-bubble header strong { font-weight: 620; }
 .msg-bubble time { margin-left: auto; color: var(--faint); font-size: 12px; padding-left: 12px; }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
@@ -840,8 +840,18 @@ meter::-moz-meter-bar { background: var(--ai); border-radius: 999px; }
 .props .user-text strong { font-size: 13px; }
 .props .tags:empty { display: none; }
 .props .field-value:has(.tag-add) { padding-top: 0; }
-.tag-hint { display: none; }
-.tag-add:focus-within + .tag-hint, .tag-hint-shown { display: block; }
+.props .tags { align-items: center; }
+.props .chip { max-width: 100%; }
+.chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chip-more, .chip-add { font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.chip-add { background: transparent; border-style: dashed; }
+.chip-more:hover, .chip-add:hover { color: var(--text); border-color: var(--border-strong); }
+.chip-more:focus-visible, .chip-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rating > summary { cursor: pointer; display: flex; gap: 6px; align-items: baseline; list-style: none; }
+.rating > summary::-webkit-details-marker { display: none; }
+.rating > summary strong { flex: none; white-space: nowrap; }
+.rating-comment { color: var(--muted); font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rating[open] .rating-comment { white-space: normal; }
 .btn-small { padding: 4px 10px; font-size: 13px; }
 .fold > summary { cursor: pointer; font-weight: 600; font-size: 12.5px; color: var(--muted); }
 .fold > summary:hover { color: var(--text); }
@@ -862,9 +872,10 @@ meter::-moz-meter-bar { background: var(--ai); border-radius: 999px; }
 .panel-side .timeline li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; font-size: 12.5px; line-height: 1.4; }
 .panel-side .timeline li::before { top: 4px; }
 .panel-side .timeline time { font-size: 11.5px; white-space: nowrap; }
+/* One line; the whole comment is the note in the conversation. */
 .timeline-note {
-  grid-column: 1 / -1; margin-top: 2px; color: var(--muted); font-size: 12px;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  grid-column: 1 / -1; margin-top: 1px; color: var(--muted); font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .panel-side .panel-head .btn-quiet { padding: 0; font-size: 12.5px; }
 

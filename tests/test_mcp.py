@@ -152,6 +152,11 @@ async def test_mcp_respects_team_scope_and_validates_input(client, auth):
         r = await mcp_call(client, bot, "update_ticket", ticket_id=visible["id"], **bad)
         assert r["isError"] is True, bad
         assert "comment is required" not in r["content"][0]["text"], bad
+    r = await mcp_call(
+        client, bot, "update_ticket", ticket_id=visible["id"], status="exploded", comment="Done."
+    )
+    refusal = r["content"][0]["text"]
+    assert "Input should be 'new', 'open', 'pending', 'resolved' or 'closed'" in refusal
     assert (await mcp_call(client, bot, "list_categories"))["structuredContent"]["result"][
         0
     ] == "incident"

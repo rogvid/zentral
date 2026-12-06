@@ -844,6 +844,9 @@ meter::-moz-meter-bar { background: var(--ai); border-radius: 999px; }
 .props .field-value:has(.tag-add) { padding-top: 0; }
 .props .tags { align-items: center; }
 .props .chip { max-width: 100%; }
+/* The first two tags share a row: a short one keeps its width, a long one takes the rest, cut with an ellipsis. */
+.tags-first { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, max-content); gap: 6px; min-width: 0; max-width: 100%; }
+.tags-first .chip { min-width: 0; }
 .chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip-more, .chip-add { font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .chip-add { background: transparent; border-style: dashed; }

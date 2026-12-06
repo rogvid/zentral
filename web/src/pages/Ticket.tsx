@@ -58,14 +58,14 @@ function noteOf(entry: Activity, notes: Map<string, Message>): Message | undefin
   return entry.action === "ticket.updated" && typeof id === "string" ? notes.get(id) : undefined;
 }
 
-const SHOWN = 3;
+const SHOWN = 2;
 
 /**
  * What happened to the ticket. The history itself carries no content: the
  * comment on a change of status is the internal note it points to, taken from
  * the conversation the page has already loaded.
  *
- * Folded, it is the latest three entries, at most two lines each, so its
+ * Folded, it is the latest two entries, at most two lines each, so its
  * height never grows with the ticket's history; screen readers still get
  * every word.
  * "Show all" lists up to twelve in full.
@@ -210,6 +210,11 @@ function MergePanel({ ticket }: { ticket: Ticket }) {
   );
 }
 
+/**
+ * Folded, the first two tags share one row (each cut with an ellipsis if need
+ * be) and "+N more" and "+ Add tag" fit on the next, so tags take at most two
+ * rows whatever their names.
+ */
 const TAGS_SHOWN = 2;
 
 function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolean; onChange: (tags: string[]) => void }) {
@@ -225,6 +230,19 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
   const ordered = added && ticket.tags.includes(added) ? [added, ...ticket.tags.filter((t) => t !== added)] : ticket.tags;
   const shown = ordered.slice(0, ordered.length - hidden);
 
+  const chips = shown.map((tag) => (
+    <span key={tag} className="chip">
+      <span className="chip-text" title={tag}>
+        {tag}
+      </span>
+      {editable && (
+        <button className="chip-x" aria-label={`Remove tag ${tag}`} onClick={() => onChange(ticket.tags.filter((t) => t !== tag))}>
+          ×
+        </button>
+      )}
+    </span>
+  ));
+
   function close() {
     setAdding(false);
     setDraft("");
@@ -236,16 +254,7 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
       <span className="field-label">Tags</span>
       <div className="field-value">
         <div className="tags">
-          {shown.map((tag) => (
-            <span key={tag} className="chip">
-              <span className="chip-text">{tag}</span>
-              {editable && (
-                <button className="chip-x" aria-label={`Remove tag ${tag}`} onClick={() => onChange(ticket.tags.filter((t) => t !== tag))}>
-                  ×
-                </button>
-              )}
-            </span>
-          ))}
+          {all ? chips : shown.length > 0 && <span className="tags-first">{chips}</span>}
           {ticket.tags.length > TAGS_SHOWN && (
             <button className="chip chip-more" aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? "Fewer" : `+${hidden} more`}

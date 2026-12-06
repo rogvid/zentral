@@ -158,7 +158,10 @@ await as(browser, "agent", async (page) => {
   await page.locator(".ticket-meta .status-pending").waitFor();
   await page.locator(".timeline li", { hasText: "changed status → pending" }).locator(".timeline-note", { hasText: "Waiting for Jane" }).waitFor();
   await page.locator(".thread .msg-note", { hasText: "Waiting for Jane" }).getByText("Status → Pending").waitFor();
+  // Activity shows the latest two entries; the note added above is further back.
+  await page.getByRole("button", { name: "Show all" }).click();
   await page.locator(".timeline li", { hasText: "added an internal note" }).first().waitFor();
+  await page.getByRole("button", { name: "Show less" }).click();
   await shot(page, "ticket");
 
   await go(page, "");

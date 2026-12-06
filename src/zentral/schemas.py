@@ -88,6 +88,8 @@ class TicketOut(Out):
     # The requester's rating, once given in the portal (1-5).
     rating_score: int | None = None
     rating_comment: str | None = None
+    # Free text removed under the retention policy: no notes, so no status changes.
+    scrubbed: bool = False
     pii_redacted: bool
 
 

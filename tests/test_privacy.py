@@ -83,6 +83,7 @@ async def test_erasure_removes_every_trace(client, auth, runtime, db):
     for ticket in (a, b):
         t = (await client.get(f"/api/v1/tickets/{ticket['id']}", headers=auth("admin"))).json()
         assert (t["subject"], t["requester"], t["status"]) == ("[erased]", None, "closed")
+        assert t["scrubbed"] is True  # the page offers no status change for it
         msgs = (
             await client.get(f"/api/v1/tickets/{ticket['id']}/messages", headers=auth("admin"))
         ).json()
@@ -90,6 +91,7 @@ async def test_erasure_removes_every_trace(client, auth, runtime, db):
     # Other people's data is untouched.
     t = (await client.get(f"/api/v1/tickets/{other['id']}", headers=auth("admin"))).json()
     assert t["subject"] == "Bob's" and t["requester"]["email"] == "bob@example.com"
+    assert t["scrubbed"] is False
 
     stored = await db.get(Contact, __import__("uuid").UUID(contact["id"]))
     assert (stored.email, stored.display_name, stored.identity_hash) == (None, None, None)
@@ -123,6 +125,11 @@ async def test_erasure_removes_every_trace(client, auth, runtime, db):
         json={"kind": "note", "body": "x"},
     )
     assert r.status_code == 422
+    # Nor a status change, which would add its comment as a note.
+    r = await client.patch(
+        f"/api/v1/tickets/{a['id']}", headers=auth("admin"), json={"status": "open", "comment": "x"}
+    )
+    assert r.status_code == 422 and "scrubbed" in r.json()["detail"]
     assert (await client.post("/api/v1/audit/verify", headers=auth("auditor"))).json()["ok"] is True
 
 

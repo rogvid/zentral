@@ -190,6 +190,7 @@ def _present(ctx: Ctx, ticket: Ticket, names: dict[str, str]) -> TicketOut:
         merged_into_id=ticket.merged_into_id,
         merged_into_key=ticket_key(ctx, ticket.merged_into_id) if ticket.merged_into_id else None,
         ai_excluded=ai_excluded(ticket),
+        scrubbed=ticket.scrubbed_at is not None,
         pii_redacted=not pii,
     )
 
@@ -550,7 +551,7 @@ async def update_ticket(ctx: Ctx, ticket_id: int, patch: TicketUpdate) -> Ticket
     # itself stays free of content.
     comment = (patch.comment or "").strip()
     status_changes = patch.status is not None and patch.status != ticket.status
-    if "comment" in fields and "status" not in fields:
+    if "comment" in fields and patch.status is None:
         raise ValidationFailed("a comment goes with a change of status; add a note instead")
     if status_changes and not comment:
         raise ValidationFailed("say why the status changes: a comment is required")

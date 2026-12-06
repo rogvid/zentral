@@ -72,6 +72,8 @@ async def test_status_change_needs_a_comment(client, auth):
     # A comment belongs to a change of status; on its own it is a note.
     r = await client.patch(url, headers=h, json={"comment": "Just saying", "priority": "high"})
     assert r.status_code == 422
+    r = await client.patch(url, headers=h, json={"status": None, "comment": "Just saying"})
+    assert r.status_code == 422
     # Other fields still change without one.
     r = await client.patch(url, headers=h, json={"priority": "high"})
     assert r.status_code == 200 and r.json()["priority"] == "high"

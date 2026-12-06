@@ -34,6 +34,22 @@ section for a version as its release notes.
 
 ### Changed
 
+- **Changing a ticket's status asks why.** The ticket page has a *Resolve*
+  button and *Change status* at the top; both open one dialog that takes the
+  new status and a comment. The comment is saved as an internal note, and the
+  change in *Activity* shows it. The API and the MCP `update_ticket` tool
+  refuse a change of status without a `comment` (422), and a comment for a
+  status the ticket already has (409).
+- The ticket page's right column is compact, and no part of it grows with the
+  ticket's history or data: details in a label and value grid, the first two
+  tags on one row (a new one first), a one-line rating comment, the latest two
+  activity entries at two lines each, and AI triage folded. "+N more" (or
+  "Show tags", when a tag's name is cut), "Show all", "How counted" and the
+  folds show the rest. At rest, its parts add up to at most about 773 px in a
+  1280 × 800 browser viewport, so the whole column shows; across 25 busy test
+  tickets it ended between 650 and 772 px down.
+- `scrubbed` on tickets: true once the retention policy removed its free text.
+  Such a ticket takes no status change, and the page no longer offers one.
 - The release workflow tags images `release-sha-<commit>` instead of
   `sha-<commit>`, which now belongs to the deploy workflow.
 

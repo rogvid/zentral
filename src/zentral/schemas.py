@@ -88,6 +88,8 @@ class TicketOut(Out):
     # The requester's rating, once given in the portal (1-5).
     rating_score: int | None = None
     rating_comment: str | None = None
+    # Free text removed under the retention policy: no notes, so no status changes.
+    scrubbed: bool = False
     pii_redacted: bool
 
 
@@ -191,6 +193,9 @@ class TicketUpdate(In):
     team_id: uuid.UUID | None = None
     system_id: uuid.UUID | None = None
     assignee_id: str | None = Field(default=None, max_length=64)
+    # Why the status changes. Required with a change of status, and kept as an
+    # internal note that the change in the history points to.
+    comment: Body | None = None
 
 
 class MessageCreate(In):

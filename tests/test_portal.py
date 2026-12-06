@@ -195,7 +195,7 @@ async def test_a_reply_reopens_and_reaches_the_assignee(client, auth, db, runtim
     await client.patch(
         f"/api/v1/tickets/{t['id']}",
         headers=auth("admin"),
-        json={"assignee_id": SUBJECTS["agent"], "status": "resolved"},
+        json={"assignee_id": SUBJECTS["agent"], "status": "resolved", "comment": "Test."},
     )
     await sign_in(client, runtime, db)
     r = await client.post(
@@ -215,7 +215,9 @@ async def test_a_reply_reopens_and_reaches_the_assignee(client, auth, db, runtim
 async def test_closed_requests_cannot_be_reopened(client, auth, db, runtime):
     t = await make_ticket(client, auth, requester_email="jane@example.com")
     await client.patch(
-        f"/api/v1/tickets/{t['id']}", headers=auth("admin"), json={"status": "closed"}
+        f"/api/v1/tickets/{t['id']}",
+        headers=auth("admin"),
+        json={"status": "closed", "comment": "Test."},
     )
     await sign_in(client, runtime, db)
     r = await client.post(
@@ -253,7 +255,9 @@ async def test_rating_a_resolved_request_once(client, auth, db, runtime):
     url = f"/api/v1/portal/tickets/{t['id']}/rating"
     assert (await client.post(url, headers=H, json={"score": 5})).status_code == 422  # not yet
     await client.patch(
-        f"/api/v1/tickets/{t['id']}", headers=auth("admin"), json={"status": "resolved"}
+        f"/api/v1/tickets/{t['id']}",
+        headers=auth("admin"),
+        json={"status": "resolved", "comment": "Test."},
     )
     for bad in ({"score": 0}, {"score": 6}, {"score": 3, "comment": "x" * 2001}):
         assert (await client.post(url, headers=H, json=bad)).status_code == 422
@@ -272,7 +276,9 @@ async def test_rating_a_resolved_request_once(client, auth, db, runtime):
 async def test_ratings_close_after_thirty_days(client, auth, db, runtime):
     t = await make_ticket(client, auth, requester_email="jane@example.com")
     await client.patch(
-        f"/api/v1/tickets/{t['id']}", headers=auth("admin"), json={"status": "resolved"}
+        f"/api/v1/tickets/{t['id']}",
+        headers=auth("admin"),
+        json={"status": "resolved", "comment": "Test."},
     )
     await shift(db, t["id"], resolved_at=timedelta(days=31))
     await sign_in(client, runtime, db)
@@ -295,7 +301,9 @@ async def test_sign_out_ends_the_session(client, auth, db, runtime):
 async def test_erasure_ends_sessions_and_removes_the_rating_comment(client, auth, db, runtime):
     t = await make_ticket(client, auth, requester_email="jane@example.com")
     await client.patch(
-        f"/api/v1/tickets/{t['id']}", headers=auth("admin"), json={"status": "resolved"}
+        f"/api/v1/tickets/{t['id']}",
+        headers=auth("admin"),
+        json={"status": "resolved", "comment": "Test."},
     )
     await sign_in(client, runtime, db)
     await client.post(

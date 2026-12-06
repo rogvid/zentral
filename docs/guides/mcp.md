@@ -24,7 +24,7 @@ no separate permission system.
 | `search_tickets` | List tickets by status, priority, category, team, system, text | `ticket:read` |
 | `get_ticket` | One ticket with its conversation | `ticket:read` |
 | `create_ticket` | Open an internal ticket | `ticket:create` |
-| `update_ticket` | Status, priority, category, tags, system, team; assignee | `ticket:update` (`ticket:assign` for assignee) |
+| `update_ticket` | Status (with a `comment` saying why, kept as an internal note), priority, category, tags, system, team; assignee | `ticket:update` (`ticket:note` for status, `ticket:assign` for assignee) |
 | `add_note` | Internal note | `ticket:note` |
 | `reply_to_requester` | Send a message to the requester | `ticket:reply` |
 | `merge_tickets` | Fold a duplicate into a ticket from the same requester | `ticket:update` |

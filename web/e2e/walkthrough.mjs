@@ -142,13 +142,26 @@ await as(browser, "agent", async (page) => {
   check(filled.includes(signInKey) && filled.startsWith("Hi Jane,") && !filled.includes("{"), `saved reply placeholders filled (got ${JSON.stringify(filled.slice(0, 60))})`);
   await page.getByLabel("Reply", { exact: true }).fill("");
 
-  await page.getByLabel("Add a tag").fill("vip-customer");
+  await page.getByRole("button", { name: "+ Add tag" }).click();
+  await page.getByLabel("New tag").fill("vip-customer");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.locator(".tags .chip", { hasText: "vip-customer" }).waitFor();
-  await page.getByLabel("Status").selectOption("pending");
+  // A change of status goes through one dialog and says why.
+  await page.getByRole("button", { name: "Change status" }).click();
+  const statusDialog = page.getByRole("dialog");
+  await statusDialog.getByRole("radio", { name: /Pending/ }).check();
+  await statusDialog.getByRole("button", { name: "Set to pending" }).click();
+  await statusDialog.getByRole("alert").filter({ hasText: "Write a comment" }).waitFor();
+  check((await page.locator(".ticket-meta .status-pending").count()) === 0, "status changed without a comment");
+  await statusDialog.getByLabel("Comment").fill("Waiting for Jane to try the new password.");
+  await statusDialog.getByRole("button", { name: "Set to pending" }).click();
   await page.locator(".ticket-meta .status-pending").waitFor();
-  await page.locator(".timeline li", { hasText: "changed status → pending" }).waitFor();
+  await page.locator(".timeline li", { hasText: "changed status → pending" }).locator(".timeline-note", { hasText: "Waiting for Jane" }).waitFor();
+  await page.locator(".thread .msg-note", { hasText: "Waiting for Jane" }).getByText("Status → Pending").waitFor();
+  // Activity shows the latest two entries; the note added above is further back.
+  await page.getByRole("button", { name: "Show all" }).click();
   await page.locator(".timeline li", { hasText: "added an internal note" }).first().waitFor();
+  await page.getByRole("button", { name: "Show less" }).click();
   await shot(page, "ticket");
 
   await go(page, "");

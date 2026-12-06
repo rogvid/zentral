@@ -71,6 +71,8 @@ export interface Ticket {
   ai_excluded: boolean;
   rating_score: number | null;
   rating_comment: string | null;
+  /** Free text was removed under the retention policy; its status no longer changes. */
+  scrubbed: boolean;
   pii_redacted: boolean;
 }
 

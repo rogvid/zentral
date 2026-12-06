@@ -230,8 +230,18 @@ def build_mcp(runtime: Runtime, validator: Authenticator, limiter: RateLimiter) 
             str | None, Field(description="System the ticket concerns (UUID from list_systems).")
         ] = None,
         assignee_id: Annotated[str | None, Field(description="Assign to this user id.")] = None,
+        comment: Annotated[
+            str | None,
+            Field(
+                description="Why the status changes. Required with status; kept as an "
+                "internal note, never sent to the requester."
+            ),
+        ] = None,
     ) -> dict[str, Any]:
-        """Change ticket fields. Only the arguments you pass are changed."""
+        """Change ticket fields. Only the arguments you pass are changed.
+
+        A change of status needs a comment saying why.
+        """
         async with tool_ctx() as ctx:
             supplied = {
                 k: v
@@ -243,6 +253,7 @@ def build_mcp(runtime: Runtime, validator: Authenticator, limiter: RateLimiter) 
                     "team_id": team_id,
                     "system_id": system_id,
                     "assignee_id": assignee_id,
+                    "comment": comment,
                 }.items()
                 if v is not None
             }

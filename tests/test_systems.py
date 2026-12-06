@@ -252,13 +252,19 @@ async def test_system_can_be_required_before_resolving(client, auth, runtime):
     pay = await make_system(client, auth, "payments", "Payments")
     t = await make_ticket(client, auth)
     url = f"/api/v1/tickets/{t['id']}"
-    r = await client.patch(url, headers=auth("admin"), json={"status": "resolved"})
+    r = await client.patch(
+        url, headers=auth("admin"), json={"status": "resolved", "comment": "Test."}
+    )
     assert r.status_code == 422 and "system" in r.json()["detail"]
     assert (
-        await client.patch(url, headers=auth("admin"), json={"status": "pending"})
+        await client.patch(
+            url, headers=auth("admin"), json={"status": "pending", "comment": "Test."}
+        )
     ).status_code == 200
     r = await client.patch(
-        url, headers=auth("admin"), json={"status": "resolved", "system_id": pay["id"]}
+        url,
+        headers=auth("admin"),
+        json={"status": "resolved", "comment": "Test.", "system_id": pay["id"]},
     )
     assert r.status_code == 200 and r.json()["status"] == "resolved"
 

@@ -138,7 +138,9 @@ async def test_merge_moves_the_conversation_and_closes_the_duplicate(client, aut
 async def test_merge_reopens_a_resolved_target(client, auth):
     first = await make_ticket(client, auth, requester_email="jane@example.com")
     await client.patch(
-        f"/api/v1/tickets/{first['id']}", headers=auth("admin"), json={"status": "resolved"}
+        f"/api/v1/tickets/{first['id']}",
+        headers=auth("admin"),
+        json={"status": "resolved", "comment": "Test."},
     )
     dup = await make_ticket(client, auth, requester_email="jane@example.com")
     r = await client.post(

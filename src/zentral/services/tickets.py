@@ -42,7 +42,7 @@ from zentral.security.rbac import Permission as P
 from zentral.security.redaction import redact
 from zentral.services import notifications, sla
 from zentral.services.context import Ctx
-from zentral.services.errors import NotFound, PermissionDenied, ValidationFailed
+from zentral.services.errors import Conflict, NotFound, PermissionDenied, ValidationFailed
 
 # Free-text search decrypts in the application, so it only looks at a bounded
 # window of the most recent tickets the caller may see.
@@ -190,6 +190,7 @@ def _present(ctx: Ctx, ticket: Ticket, names: dict[str, str]) -> TicketOut:
         merged_into_id=ticket.merged_into_id,
         merged_into_key=ticket_key(ctx, ticket.merged_into_id) if ticket.merged_into_id else None,
         ai_excluded=ai_excluded(ticket),
+        scrubbed=ticket.scrubbed_at is not None,
         pii_redacted=not pii,
     )
 
@@ -545,6 +546,23 @@ async def update_ticket(ctx: Ctx, ticket_id: int, patch: TicketUpdate) -> Ticket
     if "assignee_id" in fields:
         ctx.require(P.TICKET_ASSIGN, "ticket", str(ticket_id))
 
+    # Every change of status says why. The reason is an internal note, never a
+    # message to the requester, and the change points to it by id: the history
+    # itself stays free of content.
+    comment = (patch.comment or "").strip()
+    status_changes = patch.status is not None and patch.status != ticket.status
+    if "comment" in fields and patch.status is None:
+        raise ValidationFailed("a comment goes with a change of status; add a note instead")
+    if status_changes and not comment:
+        raise ValidationFailed("say why the status changes: a comment is required")
+    if comment and not status_changes:
+        raise Conflict(f"the ticket is already {ticket.status}")
+    if comment:
+        ctx.require(P.TICKET_NOTE, "ticket", str(ticket_id))
+        if ticket.scrubbed_at is not None:
+            raise ValidationFailed("ticket has been scrubbed under the retention policy")
+    note: Message | None = None
+
     if "system_id" in fields and patch.system_id != ticket.system_id:
         changed["system_id"] = [str(ticket.system_id or ""), str(patch.system_id or "")]
         if patch.system_id is None:
@@ -553,10 +571,18 @@ async def update_ticket(ctx: Ctx, ticket_id: int, patch: TicketUpdate) -> Ticket
             apply_system(ticket, await load_system(ctx, patch.system_id))
     if "system_id" in changed:
         sla.refresh_targets(ticket, ctx.settings)
-    if "status" in fields and patch.status is not None and patch.status != ticket.status:
+    if status_changes and patch.status is not None:
         closing = patch.status in (TicketStatus.RESOLVED, TicketStatus.CLOSED)
         if closing and ctx.settings.require_system_to_resolve and ticket.system_id is None:
             raise ValidationFailed("select the system this ticket concerns before resolving it")
+        note = Message(
+            ticket_id=ticket.id,
+            kind=MessageKind.NOTE,
+            body=comment,
+            author_user_id=ctx.principal.subject,
+            delivery_status=DeliveryStatus.NOT_APPLICABLE,
+        )
+        ctx.session.add(note)
         changed["status"] = [ticket.status, patch.status.value]
         sla.status_changed(ticket, ticket.status, patch.status, ctx.settings)
         ticket.status = patch.status
@@ -595,8 +621,9 @@ async def update_ticket(ctx: Ctx, ticket_id: int, patch: TicketUpdate) -> Ticket
 
     if changed:
         ticket.updated_at = utcnow()
-        ctx.audit("ticket.updated", "ticket", ticket.id, changes=changed)
         await ctx.session.flush()
+        reason = {"message_id": str(note.id)} if note is not None else {}
+        ctx.audit("ticket.updated", "ticket", ticket.id, changes=changed, **reason)
         await ctx.session.refresh(ticket, ["team", "system"])
     return await present_ticket(ctx, ticket)
 

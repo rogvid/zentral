@@ -39,9 +39,12 @@ applied.
   came from (e-mail, Teams, …). Its delivery status appears on the message.
 - **Internal note** is visible to staff only and never leaves the service desk.
   The composer turns yellow so you cannot confuse the two.
-- **Status**: *pending* while you wait for the requester (their reply reopens
-  it), *resolved* when done. A reply to a resolved ticket reopens it; a reply
-  to a closed ticket starts a new one.
+- **Status**: *Resolve* at the top of the ticket when done, or *Change status*
+  for any other status: *pending* while you wait for the requester (their
+  reply reopens it), *open*, *closed*. Every change asks for a comment that says
+  why. The comment is saved as an internal note, so the requester never sees
+  it, and *Activity* shows it with the change. A reply to a resolved ticket
+  reopens it; a reply to a closed ticket starts a new one.
 - **Route**: change *Team* to hand the ticket to another queue. You keep access
   while it is assigned to you.
 - **Tags**: add short labels under *Details*. Tags are not encrypted, so never

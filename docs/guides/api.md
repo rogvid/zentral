@@ -16,7 +16,7 @@ endpoints.
 | `401` | Missing, invalid or expired token. No detail is given. |
 | `403` | Authenticated, but a permission is missing: `{"detail":"forbidden","missing_permission":"…"}` |
 | `404` | Does not exist **or is outside your team scope** — deliberately indistinguishable |
-| `409` | Conflict (duplicate name or key) |
+| `409` | Conflict: a duplicate name or key, or a status comment for the status the ticket already has |
 | `413` | Body larger than `ZENTRAL_MAX_BODY_BYTES` |
 | `422` | Validation failed. Submitted values are not echoed back. |
 | `429` | Rate limit |
@@ -68,9 +68,10 @@ curl -X POST $BASE/api/v1/tickets -H "Authorization: Bearer $TOKEN" -H 'Content-
   "requester_email": "jane.doe@example.com"
 }'
 
-# Update — only the fields you send change
+# Update — only the fields you send change. A change of status needs a comment
+# saying why; it is kept as an internal note, never sent to the requester.
 curl -X PATCH $BASE/api/v1/tickets/42 -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"status": "resolved", "system_id": "6f1c…"}'
+  -d '{"status": "resolved", "comment": "Replaced the fuser unit.", "system_id": "6f1c…"}'
 
 # Reply (kind: "outbound") or note (kind: "note")
 curl -X POST $BASE/api/v1/tickets/42/messages -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -80,6 +81,10 @@ curl -X POST $BASE/api/v1/tickets/42/messages -H "Authorization: Bearer $TOKEN" 
 A ticket response includes `pii_redacted: true` when your role does not include
 `ticket:read_pii`; subject and bodies are then masked and `requester.email` is
 `null`.
+
+`scrubbed: true` means the retention policy or an erasure has removed the
+ticket's free text. Such a ticket takes no new note, and so no change of status,
+which needs a comment.
 
 ## Requester portal
 

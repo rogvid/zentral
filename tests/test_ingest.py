@@ -110,16 +110,21 @@ async def test_thread_key_appends_and_reopens(client, auth):
     source = await make_source(client, auth)
     token = source["ingest_token"]
     await post_hook(client, source, {"title": "CPU high", "thread_key": "cpu:web-1"}, token=token)
-    await client.patch("/api/v1/tickets/1", headers=auth("admin"), json={"status": "resolved"})
+    await client.patch(
+        "/api/v1/tickets/1", headers=auth("admin"), json={"status": "resolved", "comment": "Test."}
+    )
     await post_hook(
         client, source, {"title": "CPU high again", "thread_key": "cpu:web-1"}, token=token
     )
     tickets = await tickets_as_admin(client, auth)
     assert len(tickets) == 1 and tickets[0]["status"] == "open"
     messages = (await client.get("/api/v1/tickets/1/messages", headers=auth("admin"))).json()
-    assert len(messages) == 2
+    # The new alert joins the thread after the note that resolved it.
+    assert [m["kind"] for m in messages] == ["inbound", "note", "inbound"]
 
-    await client.patch("/api/v1/tickets/1", headers=auth("admin"), json={"status": "closed"})
+    await client.patch(
+        "/api/v1/tickets/1", headers=auth("admin"), json={"status": "closed", "comment": "Test."}
+    )
     await post_hook(client, source, {"title": "CPU high", "thread_key": "cpu:web-1"}, token=token)
     assert len(await tickets_as_admin(client, auth)) == 2  # closed tickets are never reopened
 

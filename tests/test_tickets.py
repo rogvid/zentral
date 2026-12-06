@@ -36,10 +36,12 @@ async def test_update_lifecycle(client, auth):
     r = await client.patch(url, headers=h, json={"assignee_id": SUBJECTS["agent"]})
     assert r.json()["status"] == "open"  # taking a new ticket opens it
     assert r.json()["assignee_name"] == "Agent"
-    r = await client.patch(url, headers=h, json={"status": "resolved", "tags": ["b", "a", "a"]})
+    r = await client.patch(
+        url, headers=h, json={"status": "resolved", "comment": "Test.", "tags": ["b", "a", "a"]}
+    )
     assert r.json()["resolved_at"] is not None
     assert r.json()["tags"] == ["a", "b"]
-    r = await client.patch(url, headers=h, json={"status": "open"})
+    r = await client.patch(url, headers=h, json={"status": "open", "comment": "Test."})
     assert r.json()["resolved_at"] is None
     r = await client.patch(url, headers=h, json={"assignee_id": "nobody"})
     assert r.status_code == 422
@@ -50,6 +52,65 @@ async def test_update_lifecycle(client, auth):
         e["details"]["changes"] for e in await audit_events(client, auth, action="ticket.updated")
     ]
     assert {"category": [None, "hardware"], "priority": ["normal", "high"]} in changes
+
+
+async def test_status_change_needs_a_comment(client, auth):
+    ticket = await make_ticket(client, auth, "agent")
+    url = f"/api/v1/tickets/{ticket['id']}"
+    h = auth("agent")
+    for bad in (
+        {"status": "resolved"},
+        {"status": "resolved", "comment": ""},
+        {"status": "resolved", "comment": " \n\t "},
+        {"status": "resolved", "comment": None},
+    ):
+        r = await client.patch(url, headers=h, json=bad)
+        assert r.status_code == 422, bad
+    assert (await client.get(url, headers=h)).json()["status"] == "new"
+    assert not await audit_events(client, auth, action="ticket.updated")
+
+    # A comment belongs to a change of status; on its own it is a note.
+    r = await client.patch(url, headers=h, json={"comment": "Just saying", "priority": "high"})
+    assert r.status_code == 422
+    r = await client.patch(url, headers=h, json={"status": None, "comment": "Just saying"})
+    assert r.status_code == 422
+    # Other fields still change without one.
+    r = await client.patch(url, headers=h, json={"priority": "high"})
+    assert r.status_code == 200 and r.json()["priority"] == "high"
+
+    r = await client.patch(url, headers=h, json={"status": "resolved", "comment": "Fixed it."})
+    assert r.status_code == 200 and r.json()["status"] == "resolved"
+    # A comment for a status the ticket already has is refused, not silently dropped.
+    r = await client.patch(url, headers=h, json={"status": "resolved", "comment": "Again"})
+    assert r.status_code == 409
+    # Restating the status without a comment changes nothing and is not an error.
+    r = await client.patch(url, headers=h, json={"status": "resolved"})
+    assert r.status_code == 200
+
+
+async def test_status_comment_is_kept_in_history(client, auth):
+    ticket = await make_ticket(client, auth, "agent", requester_email="jane@example.com")
+    url = f"/api/v1/tickets/{ticket['id']}"
+    comment = "Replaced the VPN profile; Jane confirmed it holds."
+    r = await client.patch(
+        url, headers=auth("agent"), json={"status": "resolved", "comment": f"  {comment}\n"}
+    )
+    assert r.status_code == 200
+
+    # The comment is an internal note: agents see it, the requester never does.
+    messages = (await client.get(f"{url}/messages", headers=auth("agent"))).json()
+    note = messages[-1]
+    assert (note["kind"], note["body"], note["author_name"]) == ("note", comment, "Agent")
+    assert note["delivery_status"] == "not_applicable"
+
+    # The change in the history points to it, and carries no content itself.
+    r = await client.get(f"{url}/activity", headers=auth("agent"))
+    latest = r.json()[0]
+    assert latest["action"] == "ticket.updated"
+    assert latest["details"]["changes"]["status"] == ["new", "resolved"]
+    assert latest["details"]["message_id"] == note["id"]
+    assert "ticket.note_added" not in [a["action"] for a in r.json()]
+    assert "VPN profile" not in r.text
 
 
 async def test_messages_and_reply_queue(client, auth, db):
@@ -179,7 +240,9 @@ async def test_stats_respect_scope(client, auth):
     await make_ticket(client, auth, team_id=other, priority="urgent")
     closed = await make_ticket(client, auth, team_id=team)
     await client.patch(
-        f"/api/v1/tickets/{closed['id']}", headers=auth("admin"), json={"status": "closed"}
+        f"/api/v1/tickets/{closed['id']}",
+        headers=auth("admin"),
+        json={"status": "closed", "comment": "Test."},
     )
     await client.get("/api/v1/me", headers=auth("agent"))
     await client.patch(
@@ -212,7 +275,7 @@ async def test_activity_shows_changes_but_not_who_looked(client, auth, worker):
     )
     url = f"/api/v1/tickets/{ticket['id']}"
     await worker.run_once()
-    await client.patch(url, headers=auth("agent"), json={"status": "pending"})
+    await client.patch(url, headers=auth("agent"), json={"status": "pending", "comment": "Test."})
     await client.post(
         f"{url}/messages", headers=auth("agent"), json={"kind": "note", "body": "secret note text"}
     )

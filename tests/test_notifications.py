@@ -187,7 +187,9 @@ async def test_pending_tickets_are_not_escalated(client, auth, runtime, db):
     team = await make_team(client, auth, "Ops", members=["agent2"])
     t = await make_ticket(client, auth, team_id=team)
     await client.patch(
-        f"/api/v1/tickets/{t['id']}", headers=auth("admin"), json={"status": "pending"}
+        f"/api/v1/tickets/{t['id']}",
+        headers=auth("admin"),
+        json={"status": "pending", "comment": "Test."},
     )
     await shift(db, t["id"], resolve_due_at=timedelta(hours=100))
     assert await sweep(runtime) == 0

@@ -833,6 +833,8 @@ meter::-moz-meter-bar { background: var(--ai); border-radius: 999px; }
 .props .field { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 10px; row-gap: 3px; align-items: start; }
 .props .field-label { padding-top: 5px; }
 .props :is(.field-hint, .field-error) { grid-column: 2; font-size: 11.5px; line-height: 1.4; }
+/* A hint shows while its field has focus, so it never adds a line at rest; it is always its control's description. */
+.props .field:not(:focus-within) > .field-hint { display: none; }
 .props :is(select, input) { padding: 3px 8px; font-size: 13px; }
 .props .field-value { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
 .props .user { gap: 8px; }
@@ -862,7 +864,7 @@ meter::-moz-meter-bar { background: var(--ai); border-radius: 999px; }
 .panel-ai.fold[open] > summary::before { content: "▾"; }
 .panel-ai.fold > summary::-webkit-details-marker { display: none; }
 .panel-side.fold:not([open]) { gap: 0; }
-.fold-summary { margin-left: auto; font-size: 12px; font-weight: 540; color: var(--muted); }
+.fold-summary { margin-left: auto; min-width: 0; font-size: 12px; font-weight: 540; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel-ai p { margin: 0; }
 .panel-side .targets { gap: 6px; }
 .panel-side .target { grid-template-columns: 74px 1fr; gap: 8px; padding-left: 8px; font-size: 13px; line-height: 1.4; }
@@ -872,11 +874,10 @@ meter::-moz-meter-bar { background: var(--ai); border-radius: 999px; }
 .panel-side .timeline li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; font-size: 12.5px; line-height: 1.4; }
 .panel-side .timeline li::before { top: 4px; }
 .panel-side .timeline time { font-size: 11.5px; white-space: nowrap; }
-/* One line; the whole comment is the note in the conversation. */
-.timeline-note {
-  grid-column: 1 / -1; margin-top: 1px; color: var(--muted); font-size: 12px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+.timeline-note { grid-column: 1 / -1; margin-top: 1px; color: var(--muted); font-size: 12px; }
+/* Folded: at most two lines per entry, whatever it says, so the column keeps its height. */
+.timeline-folded .timeline-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.timeline-folded .timeline-note { margin: 0; }
 .panel-side .panel-head .btn-quiet { padding: 0; font-size: 12.5px; }
 
 /* Changing the status: a choice and a reason. */

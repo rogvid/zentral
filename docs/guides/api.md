@@ -16,7 +16,7 @@ endpoints.
 | `401` | Missing, invalid or expired token. No detail is given. |
 | `403` | Authenticated, but a permission is missing: `{"detail":"forbidden","missing_permission":"…"}` |
 | `404` | Does not exist **or is outside your team scope** — deliberately indistinguishable |
-| `409` | Conflict (duplicate name or key) |
+| `409` | Conflict: a duplicate name or key, or a status comment for the status the ticket already has |
 | `413` | Body larger than `ZENTRAL_MAX_BODY_BYTES` |
 | `422` | Validation failed. Submitted values are not echoed back. |
 | `429` | Rate limit |
@@ -81,6 +81,10 @@ curl -X POST $BASE/api/v1/tickets/42/messages -H "Authorization: Bearer $TOKEN" 
 A ticket response includes `pii_redacted: true` when your role does not include
 `ticket:read_pii`; subject and bodies are then masked and `requester.email` is
 `null`.
+
+`scrubbed: true` means the retention policy or an erasure has removed the
+ticket's free text. Such a ticket takes no new note, and so no change of status,
+which needs a comment.
 
 ## Requester portal
 

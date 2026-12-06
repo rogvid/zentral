@@ -144,9 +144,14 @@ async def test_mcp_respects_team_scope_and_validates_input(client, auth):
     )
     assert r["isError"] is True and r["content"][0]["text"].endswith("Ticket not found.")
     visible = await make_ticket(client, auth)
-    for bad in ({"category": "made-up"}, {"status": "exploded"}, {"tags": ["<b>"]}):
+    for bad in (
+        {"category": "made-up"},
+        {"status": "exploded", "comment": "Done."},  # refused for the status, not the comment
+        {"tags": ["<b>"]},
+    ):
         r = await mcp_call(client, bot, "update_ticket", ticket_id=visible["id"], **bad)
         assert r["isError"] is True, bad
+        assert "comment is required" not in r["content"][0]["text"], bad
     assert (await mcp_call(client, bot, "list_categories"))["structuredContent"]["result"][
         0
     ] == "incident"

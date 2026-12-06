@@ -58,29 +58,31 @@ function noteOf(entry: Activity, notes: Map<string, Message>): Message | undefin
   return entry.action === "ticket.updated" && typeof id === "string" ? notes.get(id) : undefined;
 }
 
-const SHOWN = 4;
+const SHOWN = 3;
 
 /**
  * What happened to the ticket. The history itself carries no content: the
  * comment on a change of status is the internal note it points to, taken from
  * the conversation the page has already loaded.
+ *
+ * Folded, it is the latest three entries, at most two lines each, so its
+ * height never grows with the ticket's history; screen readers still get
+ * every word.
+ * "Show all" lists up to twelve in full.
  */
 function ActivityList({ entries, notes }: { entries: Activity[]; notes: Map<string, Message> }) {
   const [all, setAll] = useState(false);
   if (entries.length === 0) return null;
   const list = entries.slice(0, all ? 12 : SHOWN);
-  const more = Math.min(entries.length, 12) - SHOWN;
   return (
     <div className="card panel panel-side">
       <div className="panel-head">
         <h2>Activity</h2>
-        {more > 0 && (
-          <button className="btn btn-quiet btn-small" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show ${more} earlier`}
-          </button>
-        )}
+        <button className="btn btn-quiet btn-small" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show less" : "Show all"}
+        </button>
       </div>
-      <ol className="timeline">
+      <ol className={`timeline${all ? "" : " timeline-folded"}`}>
         {list.map((entry, index) => {
           const personal = entry.actor_kind !== "system" && /^(created|changed|added|replied|merged)/.test(describeActivity(entry));
           const note = noteOf(entry, notes);
@@ -90,11 +92,12 @@ function ActivityList({ entries, notes }: { entries: Activity[]; notes: Map<stri
                 {personal && <strong>{entry.actor_name} </strong>}
                 {describeActivity(entry)}
                 {entry.channel === "mcp" && <Chip tone="ai">agent</Chip>}
+                {note && !all && <> <q className="timeline-note">{note.body}</q></>}
               </span>
               <time dateTime={entry.occurred_at} title={new Date(entry.occurred_at).toLocaleString()}>
                 {relativeTime(entry.occurred_at)}
               </time>
-              {note && <q className="timeline-note">{note.body}</q>}
+              {note && all && <q className="timeline-note">{note.body}</q>}
             </li>
           );
         })}
@@ -213,11 +216,14 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
   const [draft, setDraft] = useState("");
   const [all, setAll] = useState(false);
   const [adding, setAdding] = useState(false);
+  // The tag just added shows first, so it is never folded out of sight.
+  const [added, setAdded] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const hintId = useId();
   const valid = /^[\w.-]{1,40}$/.test(draft);
   const hidden = all ? 0 : Math.max(0, ticket.tags.length - TAGS_SHOWN);
-  const shown = ticket.tags.slice(0, ticket.tags.length - hidden);
+  const ordered = added && ticket.tags.includes(added) ? [added, ...ticket.tags.filter((t) => t !== added)] : ticket.tags;
+  const shown = ordered.slice(0, ordered.length - hidden);
 
   function close() {
     setAdding(false);
@@ -258,6 +264,7 @@ function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolea
             onSubmit={(e) => {
               e.preventDefault();
               if (valid && !ticket.tags.includes(draft)) onChange([...ticket.tags, draft]);
+              if (valid) setAdded(draft);
               setDraft("");
             }}
             onKeyDown={(e) => {

@@ -90,6 +90,20 @@ def _canonical(event: AuditEvent) -> bytes:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
 
 
+async def _hold_sqlite_write_lock(session: AsyncSession) -> None:
+    """Make the transaction hold SQLite's write lock until it ends.
+
+    The driver opens a transaction only at the first write, so the chain head
+    would otherwise be read outside any lock, and another process could append
+    the same sequence number before this one does. A transaction that has
+    written already holds the lock, and with it the newest view of the chain.
+    """
+    connection = await session.connection()
+    driver = (await connection.get_raw_connection()).driver_connection
+    if driver is None or not driver.in_transaction:
+        await connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+
 class AuditTrail:
     def __init__(self, hmac_key: str, previous_keys: tuple[str, ...] = ()) -> None:
         """``previous_keys`` are retired keys that are still accepted when
@@ -150,7 +164,9 @@ class AuditTrail:
         """Serialise chain appends until the surrounding transaction ends.
 
         PostgreSQL: a transaction-scoped advisory lock (works across processes).
-        Other backends (SQLite, development only): an in-process lock.
+        SQLite (development only): the database's own write lock, which other
+        processes on the same file (the server and the worker) respect too. An
+        in-process lock in front of it keeps this process's tasks from polling it.
         """
         if session.get_bind().dialect.name == "postgresql":
             await session.execute(
@@ -159,6 +175,7 @@ class AuditTrail:
             yield
         else:
             async with self._local_lock:
+                await _hold_sqlite_write_lock(session)
                 yield
 
     async def write(

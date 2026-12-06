@@ -80,11 +80,17 @@ async def test_waiting_on_the_requester_pauses_the_resolution_clock(client, auth
     t = await make_ticket(client, auth, requester_email="jane@example.com")
     url = f"/api/v1/tickets/{t['id']}"
     before = t["resolve_due_at"]
-    t = (await client.patch(url, headers=auth("admin"), json={"status": "pending"})).json()
+    t = (
+        await client.patch(
+            url, headers=auth("admin"), json={"status": "pending", "comment": "Test."}
+        )
+    ).json()
     assert t["resolve_state"] == "paused"
 
     await shift(db, t["id"], paused_at=timedelta(hours=5))  # five hours of waiting
-    t = (await client.patch(url, headers=auth("admin"), json={"status": "open"})).json()
+    t = (
+        await client.patch(url, headers=auth("admin"), json={"status": "open", "comment": "Test."})
+    ).json()
     assert t["resolve_state"] == "due"
     assert round(hours(t["resolve_due_at"], before), 1) == 5.0  # the deadline moved by the wait
 
@@ -95,7 +101,9 @@ async def test_requester_reply_resumes_the_clock(client, auth, db):
     url = f"/api/v1/hooks/{source['id']}"
     payload = {"title": "Printer", "thread_key": "p1", "requester_email": "jane@example.com"}
     await client.post(url, headers=hook, json=payload)
-    await client.patch("/api/v1/tickets/1", headers=auth("admin"), json={"status": "pending"})
+    await client.patch(
+        "/api/v1/tickets/1", headers=auth("admin"), json={"status": "pending", "comment": "Test."}
+    )
     await shift(db, 1, paused_at=timedelta(hours=2))
     await client.post(url, headers=hook, json={**payload, "description": "still broken"})
     t = await get(client, auth, 1)
@@ -124,7 +132,9 @@ async def test_overdue_is_counted_filtered_and_shown(client, auth, db):
     await shift(db, late["id"], resolve_due_at=timedelta(days=4))
     assert (await client.get("/api/v1/tickets/stats", headers=auth("admin"))).json()["overdue"] == 1
     await client.patch(
-        f"/api/v1/tickets/{late['id']}", headers=auth("admin"), json={"status": "pending"}
+        f"/api/v1/tickets/{late['id']}",
+        headers=auth("admin"),
+        json={"status": "pending", "comment": "Test."},
     )
     assert (await client.get("/api/v1/tickets/stats", headers=auth("admin"))).json()["overdue"] == 0
 
@@ -160,7 +170,9 @@ async def test_resolved_tickets_close_after_the_grace_period(client, auth, db, w
     await worker.run_once()  # classification jobs
     for t in (old, recent):
         await client.patch(
-            f"/api/v1/tickets/{t['id']}", headers=auth("admin"), json={"status": "resolved"}
+            f"/api/v1/tickets/{t['id']}",
+            headers=auth("admin"),
+            json={"status": "resolved", "comment": "Test."},
         )
     await shift(db, old["id"], resolved_at=timedelta(days=runtime.settings.auto_close_days + 1))
 
@@ -179,7 +191,9 @@ async def test_auto_close_can_be_turned_off(client, auth, db, worker, runtime):
     runtime.settings.auto_close_days = 0
     t = await make_ticket(client, auth)
     await client.patch(
-        f"/api/v1/tickets/{t['id']}", headers=auth("admin"), json={"status": "resolved"}
+        f"/api/v1/tickets/{t['id']}",
+        headers=auth("admin"),
+        json={"status": "resolved", "comment": "Test."},
     )
     await shift(db, t["id"], resolved_at=timedelta(days=60))  # well past 7, short of retention
     await run_housekeeping(db, worker)
@@ -214,7 +228,9 @@ async def test_insights_report_volume_sources_and_targets(client, auth, worker):
         json={"kind": "outbound", "body": "Fixed"},
     )
     await client.patch(
-        f"/api/v1/tickets/{a['id']}", headers=auth("admin"), json={"status": "resolved"}
+        f"/api/v1/tickets/{a['id']}",
+        headers=auth("admin"),
+        json={"status": "resolved", "comment": "Test."},
     )
 
     r = await client.get("/api/v1/tickets/insights", headers=auth("admin"))
@@ -249,7 +265,9 @@ async def test_insights_with_a_paused_ticket_on_a_system(client, auth):
         client, auth, subject="VPN drops", system_id=system["id"], requester_email="a@example.com"
     )
     r = await client.patch(
-        f"/api/v1/tickets/{ticket['id']}", headers=auth("admin"), json={"status": "pending"}
+        f"/api/v1/tickets/{ticket['id']}",
+        headers=auth("admin"),
+        json={"status": "pending", "comment": "Test."},
     )
     assert r.status_code == 200
     r = await client.get("/api/v1/tickets/insights", headers=auth("admin"))

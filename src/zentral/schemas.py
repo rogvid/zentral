@@ -191,6 +191,9 @@ class TicketUpdate(In):
     team_id: uuid.UUID | None = None
     system_id: uuid.UUID | None = None
     assignee_id: str | None = Field(default=None, max_length=64)
+    # Why the status changes. Required with a change of status, and kept as an
+    # internal note that the change in the history points to.
+    comment: Body | None = None
 
 
 class MessageCreate(In):

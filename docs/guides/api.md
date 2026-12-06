@@ -68,9 +68,10 @@ curl -X POST $BASE/api/v1/tickets -H "Authorization: Bearer $TOKEN" -H 'Content-
   "requester_email": "jane.doe@example.com"
 }'
 
-# Update — only the fields you send change
+# Update — only the fields you send change. A change of status needs a comment
+# saying why; it is kept as an internal note, never sent to the requester.
 curl -X PATCH $BASE/api/v1/tickets/42 -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"status": "resolved", "system_id": "6f1c…"}'
+  -d '{"status": "resolved", "comment": "Replaced the fuser unit.", "system_id": "6f1c…"}'
 
 # Reply (kind: "outbound") or note (kind: "note")
 curl -X POST $BASE/api/v1/tickets/42/messages -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \

@@ -101,6 +101,19 @@ async def test_agent_gets_redacted_data_and_least_privilege(client, auth):
     assert denied["isError"] is True
     assert "ticket:reply" in denied["content"][0]["text"]
 
+    # A change of status says why, as it does in the web client.
+    silent = await mcp_call(client, bot, "update_ticket", ticket_id=ticket["id"], status="pending")
+    assert silent["isError"] is True and "comment" in silent["content"][0]["text"]
+    pending = await mcp_call(
+        client,
+        bot,
+        "update_ticket",
+        ticket_id=ticket["id"],
+        status="pending",
+        comment="Waiting for the new token.",
+    )
+    assert pending["structuredContent"]["status"] == "pending"
+
     routed = await mcp_call(
         client, bot, "update_ticket", ticket_id=ticket["id"], team_id=team, category="network"
     )
@@ -115,7 +128,7 @@ async def test_agent_gets_redacted_data_and_least_privilege(client, auth):
     messages = (
         await client.get(f"/api/v1/tickets/{ticket['id']}/messages", headers=auth("admin"))
     ).json()
-    assert [m["kind"] for m in messages] == ["inbound", "note"]  # nothing was sent
+    assert [m["kind"] for m in messages] == ["inbound", "note", "note"]  # nothing was sent
 
 
 async def test_mcp_respects_team_scope_and_validates_input(client, auth):
@@ -126,8 +139,10 @@ async def test_mcp_respects_team_scope_and_validates_input(client, auth):
     assert r["isError"] is True and r["content"][0]["text"].endswith("Ticket not found.")
     r = await mcp_call(client, bot, "get_ticket", ticket_id=424242)
     assert r["content"][0]["text"].endswith("Ticket not found.")
-    r = await mcp_call(client, bot, "update_ticket", ticket_id=hidden["id"], status="closed")
-    assert r["isError"] is True
+    r = await mcp_call(
+        client, bot, "update_ticket", ticket_id=hidden["id"], status="closed", comment="Done."
+    )
+    assert r["isError"] is True and r["content"][0]["text"].endswith("Ticket not found.")
     visible = await make_ticket(client, auth)
     for bad in ({"category": "made-up"}, {"status": "exploded"}, {"tags": ["<b>"]}):
         r = await mcp_call(client, bot, "update_ticket", ticket_id=visible["id"], **bad)

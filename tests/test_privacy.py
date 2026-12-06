@@ -140,8 +140,14 @@ async def test_retention_sweep(client, auth, worker, db, runtime):
     await worker.run_once()
     h = auth("admin")
     for ticket in (a, b):
-        await client.patch(f"/api/v1/tickets/{ticket['id']}", headers=h, json={"status": "closed"})
-    await client.patch(f"/api/v1/tickets/{other['id']}", headers=h, json={"status": "closed"})
+        await client.patch(
+            f"/api/v1/tickets/{ticket['id']}",
+            headers=h,
+            json={"status": "closed", "comment": "Test."},
+        )
+    await client.patch(
+        f"/api/v1/tickets/{other['id']}", headers=h, json={"status": "closed", "comment": "Test."}
+    )
     old = utcnow() - timedelta(days=runtime.settings.retention_days + 1)
     for ticket in (a, b):
         stored = await db.get(Ticket, ticket["id"])

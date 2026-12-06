@@ -115,13 +115,27 @@ export function Stat({
  * screen reader announces "Mailbox, edit text" and then the explanation —
  * rather than reading the whole hint as the field's name.
  */
-export function Field({ label, children, hint }: { label: string; children: ReactElement; hint?: string }) {
+export function Field({
+  label,
+  children,
+  hint,
+  error,
+}: {
+  label: string;
+  children: ReactElement;
+  hint?: string;
+  /** Why the value was refused; shown and announced below the control. */
+  error?: string | null;
+}) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ");
   const control = isValidElement<Record<string, unknown>>(children)
     ? cloneElement(children, {
         id: (children.props.id as string | undefined) ?? id,
-        "aria-describedby": hint ? hintId : undefined,
+        "aria-describedby": describedBy || undefined,
+        "aria-invalid": error ? true : undefined,
       })
     : children;
   return (
@@ -130,6 +144,11 @@ export function Field({ label, children, hint }: { label: string; children: Reac
         {label}
       </label>
       {control}
+      {error && (
+        <span className="field-error" id={errorId} role="alert">
+          {error}
+        </span>
+      )}
       {hint && (
         <span className="field-hint" id={hintId}>
           {hint}

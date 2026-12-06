@@ -34,6 +34,15 @@ section for a version as its release notes.
 
 ### Changed
 
+- **Changing a ticket's status asks why.** The ticket page has a *Resolve*
+  button and *Change status* at the top; both open one dialog that takes the
+  new status and a comment. The comment is saved as an internal note, and the
+  change in *Activity* shows it. The API and the MCP `update_ticket` tool
+  refuse a change of status without a `comment` (422), and a comment for a
+  status the ticket already has (409).
+- The ticket page's right column is compact: details in a label and value
+  grid, short activity with earlier entries folded, AI triage folded. All of it
+  fits on a 1280 × 800 screen.
 - The release workflow tags images `release-sha-<commit>` instead of
   `sha-<commit>`, which now belongs to the deploy workflow.
 

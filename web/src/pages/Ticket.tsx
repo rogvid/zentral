@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FileList } from "../components/Files";
 import { refreshNotifications } from "../components/Notifications";
 import { useApp, useLoad } from "../context";
 import { channelName, fillTemplate, pastedFiles, percent, relativeTime, titleCase, until } from "../lib";
 import type { Activity, AttachmentInfo, Message, Priority, Status, SystemInfo, TargetState, Team, Template, Ticket, User } from "../types";
 import { firstName } from "../brand";
-import { ChannelIcon, SparkIcon } from "../icons";
+import { ChannelIcon, CheckIcon, SparkIcon } from "../icons";
 import { useConfirm } from "../components/Confirm";
+import { StatusDialog } from "../components/StatusDialog";
 import { Avatar, Chip, ErrorState, Field, PriorityMark, Spinner, StatusBadge } from "../ui";
 
-const STATUSES: Status[] = ["new", "open", "pending", "resolved", "closed"];
 const PRIORITIES: Priority[] = ["low", "normal", "high", "urgent"];
 
 // Unsent text survives moving between tickets, but only in memory: it is never
@@ -52,19 +52,41 @@ function describeActivity(entry: Activity): string {
   return ACTIVITY_TEXT[entry.action] ?? entry.action;
 }
 
-function ActivityList({ ticketId, version }: { ticketId: number; version: string }) {
-  const { api } = useApp();
-  const activity = useLoad(() => api.get<Activity[]>(`/tickets/${ticketId}/activity`), [ticketId, version]);
-  if (!activity.data || activity.data.length === 0) return null;
+/** The note an entry points to: the comment that came with a change of status. */
+function noteOf(entry: Activity, notes: Map<string, Message>): Message | undefined {
+  const id = entry.details.message_id;
+  return entry.action === "ticket.updated" && typeof id === "string" ? notes.get(id) : undefined;
+}
+
+const SHOWN = 4;
+
+/**
+ * What happened to the ticket. The history itself carries no content: the
+ * comment on a change of status is the internal note it points to, taken from
+ * the conversation the page has already loaded.
+ */
+function ActivityList({ entries, notes }: { entries: Activity[]; notes: Map<string, Message> }) {
+  const [all, setAll] = useState(false);
+  if (entries.length === 0) return null;
+  const list = entries.slice(0, all ? 12 : SHOWN);
+  const more = Math.min(entries.length, 12) - SHOWN;
   return (
-    <div className="card panel">
-      <h2>Activity</h2>
+    <div className="card panel panel-side">
+      <div className="panel-head">
+        <h2>Activity</h2>
+        {more > 0 && (
+          <button className="btn btn-quiet btn-small" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show ${more} earlier`}
+          </button>
+        )}
+      </div>
       <ol className="timeline">
-        {activity.data.slice(0, 12).map((entry, index) => {
+        {list.map((entry, index) => {
           const personal = entry.actor_kind !== "system" && /^(created|changed|added|replied|merged)/.test(describeActivity(entry));
+          const note = noteOf(entry, notes);
           return (
             <li key={index}>
-              <span>
+              <span className="timeline-text">
                 {personal && <strong>{entry.actor_name} </strong>}
                 {describeActivity(entry)}
                 {entry.channel === "mcp" && <Chip tone="ai">agent</Chip>}
@@ -72,6 +94,7 @@ function ActivityList({ ticketId, version }: { ticketId: number; version: string
               <time dateTime={entry.occurred_at} title={new Date(entry.occurred_at).toLocaleString()}>
                 {relativeTime(entry.occurred_at)}
               </time>
+              {note && <q className="timeline-note">{note.body}</q>}
             </li>
           );
         })}
@@ -98,7 +121,7 @@ function Targets({ ticket: t }: { ticket: Ticket }) {
   ].filter((row) => row.state !== "none");
   if (rows.length === 0) return null;
   return (
-    <div className="card panel">
+    <div className="card panel panel-side">
       <h2>Targets</h2>
       <dl className="targets">
         {rows.map((row) => (
@@ -117,13 +140,16 @@ function Targets({ ticket: t }: { ticket: Ticket }) {
           </div>
         ))}
       </dl>
-      <p className="muted small">
-        Set by priority{t.system_name ? " and system" : ""}.{" "}
-        {t.target_clock === "business"
-          ? `Counted in working hours (${config.business_hours}, ${config.timezone}).`
-          : "Counted around the clock."}{" "}
-        The resolution clock pauses while waiting on the requester.
-      </p>
+      <details className="fold">
+        <summary>How targets are counted</summary>
+        <p className="muted small">
+          Set by priority{t.system_name ? " and system" : ""}.{" "}
+          {t.target_clock === "business"
+            ? `Counted in working hours (${config.business_hours}, ${config.timezone}).`
+            : "Counted around the clock."}{" "}
+          The resolution clock pauses while waiting on the requester.
+        </p>
+      </details>
     </div>
   );
 }
@@ -158,7 +184,7 @@ function MergePanel({ ticket }: { ticket: Ticket }) {
   }
 
   return (
-    <details className="card panel merge">
+    <details className="fold merge">
       <summary>Merge a duplicate</summary>
       <form
         className="tag-add"
@@ -179,39 +205,54 @@ function MergePanel({ ticket }: { ticket: Ticket }) {
 
 function Tags({ ticket, editable, onChange }: { ticket: Ticket; editable: boolean; onChange: (tags: string[]) => void }) {
   const [draft, setDraft] = useState("");
+  const hintId = useId();
   const valid = /^[\w.-]{1,40}$/.test(draft);
   return (
     <div className="field">
       <span className="field-label">Tags</span>
-      <div className="tags">
-        {ticket.tags.map((tag) => (
-          <span key={tag} className="chip">
-            {tag}
-            {editable && (
-              <button className="chip-x" aria-label={`Remove tag ${tag}`} onClick={() => onChange(ticket.tags.filter((t) => t !== tag))}>
-                ×
-              </button>
-            )}
+      <div className="field-value">
+        <div className="tags">
+          {ticket.tags.map((tag) => (
+            <span key={tag} className="chip">
+              {tag}
+              {editable && (
+                <button className="chip-x" aria-label={`Remove tag ${tag}`} onClick={() => onChange(ticket.tags.filter((t) => t !== tag))}>
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+          {ticket.tags.length === 0 && !editable && <span className="muted">None</span>}
+        </div>
+        {editable && (
+          <form
+            className="tag-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (valid && !ticket.tags.includes(draft)) onChange([...ticket.tags, draft]);
+              setDraft("");
+            }}
+          >
+            <input
+              value={draft}
+              maxLength={40}
+              placeholder="Add a tag"
+              aria-label="Add a tag"
+              aria-describedby={hintId}
+              onChange={(e) => setDraft(e.target.value.trim())}
+            />
+            <button className="btn btn-small" disabled={!valid}>
+              Add
+            </button>
+          </form>
+        )}
+        {/* Shown while a tag is being written; always read out with the box. */}
+        {editable && (
+          <span id={hintId} className={`field-hint tag-hint${draft ? " tag-hint-shown" : ""}`}>
+            Letters, digits, dot, dash. Tags are not encrypted — no names.
           </span>
-        ))}
-        {ticket.tags.length === 0 && !editable && <span className="muted">None</span>}
+        )}
       </div>
-      {editable && (
-        <form
-          className="tag-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (valid && !ticket.tags.includes(draft)) onChange([...ticket.tags, draft]);
-            setDraft("");
-          }}
-        >
-          <input value={draft} maxLength={40} placeholder="Add a tag" aria-label="Add a tag" onChange={(e) => setDraft(e.target.value.trim())} />
-          <button className="btn" disabled={!valid}>
-            Add
-          </button>
-        </form>
-      )}
-      {editable && <span className="field-hint">Letters, digits, dot, dash. Tags are not encrypted — no names.</span>}
     </div>
   );
 }
@@ -395,7 +436,7 @@ function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
   );
 }
 
-function Thread({ ticketId, messages }: { ticketId: number; messages: Message[] }) {
+function Thread({ ticketId, messages, reasons }: { ticketId: number; messages: Message[]; reasons: Map<string, string> }) {
   const { api, can } = useApp();
   const fetchFile = useCallback(
     (file: AttachmentInfo) => api.blob(`/tickets/${ticketId}/attachments/${file.id}`),
@@ -410,6 +451,7 @@ function Thread({ ticketId, messages }: { ticketId: number; messages: Message[] 
             <header>
               <strong>{m.author_name}</strong>
               {m.kind === "note" && <Chip tone="note">Internal note</Chip>}
+              {reasons.has(m.id) && <Chip tone="neutral">Status → {titleCase(reasons.get(m.id) ?? "")}</Chip>}
               {m.kind === "outbound" && m.delivery_status !== "not_applicable" && (
                 <Chip tone={m.delivery_status === "failed" ? "danger" : "neutral"}>{titleCase(m.delivery_status)}</Chip>
               )}
@@ -427,6 +469,27 @@ function Thread({ ticketId, messages }: { ticketId: number; messages: Message[] 
   );
 }
 
+/** How an agent changes the status: one obvious button, every other status one click away. */
+function StatusActions({ ticket: t, onOpen }: { ticket: Ticket; onOpen: (initial: Status | null) => void }) {
+  const done = t.status === "resolved" || t.status === "closed";
+  return (
+    <div className="ticket-actions">
+      {done ? (
+        <button className="btn" onClick={() => onOpen("open")}>
+          Reopen
+        </button>
+      ) : (
+        <button className="btn btn-primary" onClick={() => onOpen("resolved")}>
+          <CheckIcon /> Resolve
+        </button>
+      )}
+      <button className="btn" onClick={() => onOpen(null)}>
+        Change status
+      </button>
+    </div>
+  );
+}
+
 export function TicketPage({ id }: { id: number }) {
   const { api, config, can, notify } = useApp();
   const ticket = useLoad(() => api.get<Ticket>(`/tickets/${id}`), [id]);
@@ -434,6 +497,16 @@ export function TicketPage({ id }: { id: number }) {
   const teams = useLoad(() => api.get<Team[]>("/teams"), []);
   const systems = useLoad(() => api.get<SystemInfo[]>("/systems"), []);
   const users = useLoad(() => (can("ticket:assign") ? api.get<User[]>("/users") : Promise.resolve([])), []);
+  // The history reloads when the ticket or its conversation changes, and only
+  // once both are here: one request per change.
+  const loaded = ticket.data !== null && messages.data !== null;
+  const version = loaded ? `${ticket.data?.updated_at}:${messages.data?.length}` : null;
+  const activity = useLoad(
+    () => (version === null ? Promise.resolve(null) : api.get<Activity[]>(`/tickets/${id}/activity`)),
+    [id, version],
+  );
+  // The status dialog, and the status it starts from (null: the agent picks one).
+  const [changing, setChanging] = useState<{ initial: Status | null } | null>(null);
 
   // Opening a ticket is reading its news.
   useEffect(() => {
@@ -447,14 +520,29 @@ export function TicketPage({ id }: { id: number }) {
   if (!ticket.data) return <Spinner />;
   const t = ticket.data;
   const editable = can("ticket:update");
+  const canChangeStatus = editable && can("ticket:note") && !t.merged_into_id;
 
   async function update(patch: Record<string, unknown>) {
     try {
       ticket.setData(await api.patch<Ticket>(`/tickets/${id}`, patch));
-      if (patch.status === "resolved") notify("Resolved — one less thing on the list.");
     } catch (e) {
       notify(e instanceof Error ? e.message : "Could not update the ticket", "error");
     }
+  }
+
+  async function changeStatus(status: Status, comment: string) {
+    ticket.setData(await api.patch<Ticket>(`/tickets/${id}`, { status, comment }));
+    messages.reload();
+    notify(status === "resolved" ? "Resolved — one less thing on the list." : `Status set to ${titleCase(status)}.`);
+  }
+
+  const notes = new Map((messages.data ?? []).filter((m) => m.kind === "note").map((m) => [m.id, m]));
+  // Which notes explain a change of status, and to what.
+  const reasons = new Map<string, string>();
+  for (const entry of activity.data ?? []) {
+    const changes = entry.details.changes as Record<string, unknown> | undefined;
+    const status = Array.isArray(changes?.status) ? changes.status[1] : undefined;
+    if (typeof entry.details.message_id === "string" && typeof status === "string") reasons.set(entry.details.message_id, status);
   }
 
   const suggestion = t.ai_category && t.ai_category !== t.category ? t.ai_category : null;
@@ -467,9 +555,12 @@ export function TicketPage({ id }: { id: number }) {
   return (
     <div className="ticket">
       <section className="ticket-main">
-        <a className="back" href="#/">
-          ← Inbox
-        </a>
+        <div className="ticket-bar">
+          <a className="back" href="#/">
+            ← Inbox
+          </a>
+          {canChangeStatus && <StatusActions ticket={t} onOpen={(initial) => setChanging({ initial })} />}
+        </div>
         <header className="ticket-head">
           <span className="ticket-key">{t.key}</span>
           <h1>{t.subject}</h1>
@@ -484,6 +575,15 @@ export function TicketPage({ id }: { id: number }) {
             </span>
           </div>
         </header>
+        {changing && (
+          <StatusDialog
+            title={changing.initial === "resolved" ? `Resolve ${t.key}` : changing.initial === "open" ? `Reopen ${t.key}` : `Change the status of ${t.key}`}
+            current={t.status}
+            initial={changing.initial}
+            onSave={changeStatus}
+            onClose={() => setChanging(null)}
+          />
+        )}
         {t.merged_into_id && (
           <p className="info-banner">
             Merged into <a href={`#/tickets/${t.merged_into_id}`}>{t.merged_into_key}</a>. The conversation continues there.
@@ -499,7 +599,7 @@ export function TicketPage({ id }: { id: number }) {
         ) : !messages.data ? (
           <Spinner />
         ) : (
-          <Thread ticketId={t.id} messages={messages.data} />
+          <Thread ticketId={t.id} messages={messages.data} reasons={reasons} />
         )}
         {!t.merged_into_id && (
           <Composer
@@ -513,109 +613,105 @@ export function TicketPage({ id }: { id: number }) {
       </section>
 
       <aside className="ticket-side">
-        <div className="card panel">
+        <div className="card panel panel-side">
           <h2>Details</h2>
-          <Field label="System" hint={t.system_id ? undefined : "Which system is this ticket about?"}>
-            <select value={t.system_id ?? ""} disabled={!editable} onChange={(e) => void update({ system_id: e.target.value || null })}>
-              <option value="">Not specified</option>
-              {(systems.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-              {t.system_id && !(systems.data ?? []).some((s) => s.id === t.system_id) && (
-                <option value={t.system_id}>{t.system_name} (retired)</option>
-              )}
-            </select>
-          </Field>
-          <Field label="Status">
-            <select value={t.status} disabled={!editable} onChange={(e) => void update({ status: e.target.value })}>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {titleCase(s)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Priority">
-            <select value={t.priority} disabled={!editable} onChange={(e) => void update({ priority: e.target.value })}>
-              {PRIORITIES.map((p) => (
-                <option key={p} value={p}>
-                  {titleCase(p)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Category">
-            <select value={t.category ?? ""} disabled={!editable} onChange={(e) => void update({ category: e.target.value || null })}>
-              <option value="">Uncategorised</option>
-              {config.categories.map((c) => (
-                <option key={c} value={c}>
-                  {titleCase(c)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Team">
-            <select value={t.team_id ?? ""} disabled={!editable} onChange={(e) => void update({ team_id: e.target.value || null })}>
-              <option value="">Triage</option>
-              {(teams.data ?? []).map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Assignee">
-            {can("ticket:assign") ? (
-              <select value={t.assignee_id ?? ""} onChange={(e) => void update({ assignee_id: e.target.value || null })}>
-                <option value="">Unassigned</option>
-                {staff.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.display_name || u.email}
+          <div className="props">
+            <Field label="System" hint={t.system_id ? undefined : "Which system is this ticket about?"}>
+              <select value={t.system_id ?? ""} disabled={!editable} onChange={(e) => void update({ system_id: e.target.value || null })}>
+                <option value="">Not specified</option>
+                {(systems.data ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+                {t.system_id && !(systems.data ?? []).some((s) => s.id === t.system_id) && (
+                  <option value={t.system_id}>{t.system_name} (retired)</option>
+                )}
+              </select>
+            </Field>
+            <Field label="Priority">
+              <select value={t.priority} disabled={!editable} onChange={(e) => void update({ priority: e.target.value })}>
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {titleCase(p)}
                   </option>
                 ))}
               </select>
-            ) : (
-              <span>{t.assignee_name ?? "Unassigned"}</span>
+            </Field>
+            <Field label="Category">
+              <select value={t.category ?? ""} disabled={!editable} onChange={(e) => void update({ category: e.target.value || null })}>
+                <option value="">Uncategorised</option>
+                {config.categories.map((c) => (
+                  <option key={c} value={c}>
+                    {titleCase(c)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Team">
+              <select value={t.team_id ?? ""} disabled={!editable} onChange={(e) => void update({ team_id: e.target.value || null })}>
+                <option value="">Triage</option>
+                {(teams.data ?? []).map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Assignee">
+              {can("ticket:assign") ? (
+                <select value={t.assignee_id ?? ""} onChange={(e) => void update({ assignee_id: e.target.value || null })}>
+                  <option value="">Unassigned</option>
+                  {staff.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.display_name || u.email}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="field-value">{t.assignee_name ?? "Unassigned"}</span>
+              )}
+            </Field>
+            <div className="field">
+              <span className="field-label">Requester</span>
+              {t.requester ? (
+                <div className="user">
+                  <Avatar name={t.requester.display_name} tone="requester" size="sm" />
+                  <div className="user-text">
+                    <strong>{t.requester.display_name}</strong>
+                    <span>{t.requester.email ?? "Contact details hidden"}</span>
+                  </div>
+                </div>
+              ) : (
+                <span className="muted field-value">Internal ticket</span>
+              )}
+            </div>
+            {t.rating_score !== null && (
+              <div className="field">
+                <span className="field-label">Their rating</span>
+                <div className="field-value">
+                  <strong>{t.rating_score} / 5</strong>
+                  {t.rating_comment && <p className="msg-body">“{t.rating_comment}”</p>}
+                </div>
+              </div>
             )}
-          </Field>
-          <Tags ticket={t} editable={editable} onChange={(tags) => void update({ tags })} />
+            <Tags ticket={t} editable={editable} onChange={(tags) => void update({ tags })} />
+          </div>
+          {editable && !t.merged_into_id && t.status !== "closed" && <MergePanel ticket={t} />}
         </div>
 
         <Targets ticket={t} />
 
-        <div className="card panel">
-          <h2>Requester</h2>
-          {t.requester ? (
-            <div className="user">
-              <Avatar name={t.requester.display_name} tone="requester" />
-              <div className="user-text">
-                <strong>{t.requester.display_name}</strong>
-                <span>{t.requester.email ?? "Contact details hidden"}</span>
-              </div>
-            </div>
-          ) : (
-            <span className="muted">Internal ticket</span>
-          )}
-          {t.rating_score !== null && (
-            <div className="ticket-rating">
-              <span className="field-label">Their rating</span>
-              <strong>{t.rating_score} / 5</strong>
-              {t.rating_comment && <p className="msg-body">“{t.rating_comment}”</p>}
-            </div>
-          )}
-        </div>
-
-        {editable && !t.merged_into_id && t.status !== "closed" && <MergePanel ticket={t} />}
-
-        <ActivityList ticketId={t.id} version={`${t.updated_at}:${messages.data?.length ?? 0}`} />
+        <ActivityList entries={activity.data ?? []} notes={notes} />
 
         {t.ai_category && (
-          <div className="card panel panel-ai">
-            <h2>
+          <details className="card panel panel-side panel-ai fold">
+            <summary>
               <SparkIcon /> AI triage
-            </h2>
+              <span className="fold-summary">
+                {(suggestion || suggestedSystem) && editable ? "A suggestion to apply" : `${titleCase(t.ai_category)} · ${percent(t.ai_confidence)}`}
+              </span>
+            </summary>
             {t.ai_summary && <p>{t.ai_summary}</p>}
             <dl className="facts">
               <dt>Suggested category</dt>
@@ -641,7 +737,7 @@ export function TicketPage({ id }: { id: number }) {
               </button>
             )}
             <p className="muted small">A suggestion, not a decision. Personal data was masked before analysis.</p>
-          </div>
+          </details>
         )}
       </aside>
     </div>

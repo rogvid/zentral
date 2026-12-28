@@ -47,3 +47,10 @@ Where zentral differs from the `web-app-stack` skill, with the reason.
 - Sentry location: every event carries an empty `user.geo`, because Sentry otherwise stores the sender's city from their IP, even with `infer_ip: never` and `ip_address: null` (tested against the real ingest).
 - Sentry integrations: auto-enabled integrations are off on the server, because the database, HTTP client, MCP and AI ones would record statements, webhook URLs, tool arguments and prompts.
 - Sentry in the browser: errors only, with no tracing and no Session Replay, because every screen shows tickets and names.
+
+## Tasks
+
+Tasks of this repo are its GitHub issues, shown with all of Rogvi's projects on one board, https://github.com/users/rogvid/projects/1.
+Read the task before starting, and let the pull request that finishes it close it ("Fixes #12").
+Add a task only for work Rogvi would name himself, with an outcome and a "done when" line; your own steps are not tasks.
+Only Rogvi sets deadlines and order.
